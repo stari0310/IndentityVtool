@@ -153,7 +153,7 @@
     <canvas id="game" aria-label="繞籠練習場：拖曳或用方向鍵控制求生者移動"></canvas>
     <div class="overlay" id="startOverlay">
       <h2>進籠練習</h2>
-      <p>按住畫面<b>輕輕拖曳</b>就能移動——拖一小段就是全速，搖桿會跟著手指走，不用一直往邊緣推。也可以用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向鍵。</p>
+      <p>按住畫面<b>輕輕拖曳</b>就能移動——拖一小段就是全速，搖桿會固定在你按下的位置，不會跟著手指跑。也可以用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 方向鍵。</p>
       <p id="modeHint">貼到金色籠邊 → 傳送到對側；冷卻中籠邊是牆。跛腳羊抬手時傳送，就能躲掉那一刀。</p>
       <button class="btn" id="startBtn">開始練習</button>
     </div>
@@ -187,7 +187,7 @@
     <div class="spacer"></div>
     <button id="dismantleBtn" disabled>按住拆籠（貼邊時）</button>
   </div>
-  <p class="hint">操作：按住畫面<b>輕輕拖曳</b>移動（拖一小段就是全速，搖桿會跟著手指走），或 <kbd>WASD</kbd> / 方向鍵；貼近籠邊時<b>按住拆籠鈕</b>（或按住 <kbd>空白鍵</kbd>）2 秒可提前拆掉那個籠子，移動會取消。籠子時間到或被拆掉後，跛腳羊會立刻再圍新籠，連續練習不中斷。雙籠模式下第二個籠會在 3 秒內落下（有落點預告），兩個籠的傳送冷卻分開算。</p>
+  <p class="hint">操作：按住畫面<b>輕輕拖曳</b>移動（拖一小段就是全速，搖桿固定在按下的位置、不跟著手指跑），或 <kbd>WASD</kbd> / 方向鍵；貼近籠邊時<b>按住拆籠鈕</b>（或按住 <kbd>空白鍵</kbd>）2 秒可提前拆掉那個籠子，移動會取消。籠子時間到或被拆掉後，跛腳羊會立刻再圍新籠，連續練習不中斷。雙籠模式下第二個籠會在 3 秒內落下（有落點預告），兩個籠的傳送冷卻分開算。</p>
 
   <section>
     <h2 class="sec">繞籠要領</h2>
@@ -252,7 +252,7 @@
   var SURV_R = 0.42, HUNTER_R = 0.52;
   var JOY_DEAD = 4;    // px: below this, ignore finger jitter
   var JOY_FULL = 34;   // px: drag this far for full speed (light drag)
-  var JOY_MAX = 44;    // px: joystick base starts following the finger past this
+  var JOY_MAX = 44;    // px: knob travel limit; the base stays where the finger landed
   var SECOND_CAGE_AT = 2.4;  // double cage: second cage drops within the 3s discount window
   var CAGE_OFFSET = 0.65;    // second cage center offset, as a fraction of cage radius
 
@@ -332,18 +332,11 @@
     if(!joy.active||e.pointerId!==joy.id)return;
     var r=canvas.getBoundingClientRect();
     var px=e.clientX-r.left,py=e.clientY-r.top;
+    // Fixed base: the joystick stays where the finger first landed
+    // and never chases the hand. Only the knob moves, clamped to
+    // JOY_MAX in draw(); direction/speed cap out in inputVector().
     joy.dx=px-joy.ox;
     joy.dy=py-joy.oy;
-    var d=Math.hypot(joy.dx,joy.dy);
-    if(d>JOY_MAX){
-      // Floating base: the stick follows the finger so it never
-      // runs out of room or gets stuck against the screen edge,
-      // and direction changes stay responsive.
-      joy.ox=px-joy.dx/d*JOY_MAX;
-      joy.oy=py-joy.dy/d*JOY_MAX;
-      joy.dx=px-joy.ox;
-      joy.dy=py-joy.oy;
-    }
     e.preventDefault();
   });
   canvas.addEventListener('touchstart',function(e){if(state==='playing')e.preventDefault();},{passive:false});
