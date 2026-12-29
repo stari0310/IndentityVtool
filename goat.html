@@ -194,7 +194,7 @@
     <div class="tips">
       <div class="tip">
         <h3>看抬手，再傳送</h3>
-        <p>出刀期間<b>不能傳送</b>，所以跛腳羊必須先傳送到你臉上再抬手，普攻前搖約 <b>0.38 秒</b>。看到紅色扇形和「抬手！」再貼邊傳送回對側，就能躲掉這一刀，還能趁他空刀後搖拉開距離。</p>
+        <p>出刀期間<b>不能傳送</b>，所以跛腳羊必須先傳送到你臉上再抬手，普攻前搖約 <b>0.38 秒</b>。注意他抬手時<b>不會停下來</b>，會繼續往前壓、慢慢修正方向，單純直線跑拉不開距離。看到紅色扇形和「抬手！」再貼邊傳送回對側，就能躲掉這一刀，還能趁他空刀後搖拉開距離。</p>
       </div>
       <div class="tip">
         <h3>八字繞籠，拖過冷卻</h3>
@@ -223,7 +223,7 @@
       <tr><th>雙籠補籠窗口</th><td>放籠後 3 秒內再放，怨力 40 → 14 點</td></tr>
       <tr><th>傳送冷卻：求生者 / 跛腳羊</th><td>2 秒 / 0.8 秒（每個籠子分開計算）</td></tr>
       <tr><th>普攻距離</th><td>約 3.12 米</td></tr>
-      <tr><th>普攻前搖（抬手）</th><td>約 0.38 秒</td></tr>
+      <tr><th>普攻前搖（抬手）</th><td>約 0.38 秒，期間持續前進、不會停下</td></tr>
       <tr><th>求生者拆籠時間</th><td>約 2 秒</td></tr>
       <tr><th>移速（練習用近似比例）</th><td>求生者約 4.1 米/秒、跛腳羊約 4.6 米/秒</td></tr>
     </table>
@@ -465,7 +465,7 @@
       text:msg+(roundMode==='double'?' 新雙籠圍上了':' 新籠圍上了')});
   }
 
-  function moveEntity(e,dt,cdMax,isSurv){
+  function moveEntity(e,dt,cdMax,isSurv,blockTeleport){
     var prevX=e.x, prevY=e.y;
     e.x+=e.vx*dt;e.y+=e.vy*dt;
     if(round.reform>0)return;
@@ -487,7 +487,7 @@
     var c=cands[0];
     var dx=e.x-c.x,dy=e.y-c.y,d=Math.hypot(dx,dy)||1;
     var nx=dx/d,ny=dy/d,limit=c.r-rad;
-    if(e.cds[c.id]<=0){
+    if(e.cds[c.id]<=0&&!blockTeleport){
       effects.push({type:'portal',x:c.x+nx*limit,y:c.y+ny*limit,t:0,life:0.45,color:isSurv?'#5fd6b5':'#ff7a72'});
       e.x=c.x-nx*(limit-0.35);e.y=c.y-ny*(limit-0.35);
       e.cds[c.id]=cdMax;e.flash=0.25;
@@ -540,7 +540,13 @@
       var want=Math.atan2(surv.y-hunter.y,surv.x-hunter.x);
       var diff=angDiff(want,hunter.face);
       hunter.face+=Math.max(-2.2*dt,Math.min(2.2*dt,diff));
-      hunter.vx*=0.8;hunter.vy*=0.8;
+      // Raising his hand does not stop him: he keeps pressing
+      // forward at chase speed through the whole windup, only
+      // steering slowly. Running straight away won't open the
+      // distance — teleport or juke across his facing instead.
+      var wsp=HUNTER_SPEED*cfg.speed;
+      hunter.vx=Math.cos(hunter.face)*wsp;
+      hunter.vy=Math.sin(hunter.face)*wsp;
       if(hunter.timer<=0){
         var ang=Math.abs(angDiff(Math.atan2(surv.y-hunter.y,surv.x-hunter.x),hunter.face));
         effects.push({type:'slash',x:hunter.x,y:hunter.y,face:hunter.face,t:0,life:0.28});
@@ -552,14 +558,16 @@
         hunter.mode='recover';hunter.timer=WHIFF_RECOVER;
         hunter.atkCd=0.25;
       }
-      moveEntity(hunter,dt,HUNTER_CD,false);
+      // No teleporting mid-swing: pressing into the cage edge
+      // during windup/recover just clamps him at the edge.
+      moveEntity(hunter,dt,HUNTER_CD,false,true);
       return;
     }
     if(hunter.mode==='recover'){
       hunter.timer-=dt;
       hunter.vx*=0.75;hunter.vy*=0.75;
       if(hunter.timer<=0)hunter.mode='chase';
-      moveEntity(hunter,dt,HUNTER_CD,false);
+      moveEntity(hunter,dt,HUNTER_CD,false,true);
       return;
     }
 
@@ -567,6 +575,8 @@
     if(distS<=ATTACK_TRIGGER&&hunter.atkCd<=0&&round.reform<=0&&activeCages().length){
       hunter.mode='windup';hunter.timer=WINDUP;
       hunter.face=Math.atan2(surv.y-hunter.y,surv.x-hunter.x);
+      hunter.vx=Math.cos(hunter.face)*HUNTER_SPEED*cfg.speed;
+      hunter.vy=Math.sin(hunter.face)*HUNTER_SPEED*cfg.speed;
       effects.push({type:'warn',x:hunter.x,y:hunter.y-HUNTER_R-0.9,t:0,life:WINDUP,text:'抬手！'});
       return;
     }
